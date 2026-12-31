@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Monkey Cabin VR</title>
+<style>
+:root{color-scheme:dark}html,body{margin:0;height:100%;overflow:hidden;background:#1b120b;color:#fff;font:14px system-ui,sans-serif}
+#ui{position:fixed;left:8px;bottom:8px;padding:calc(8px) 10px calc(8px + env(safe-area-inset-bottom,0px));background:#000a;border-radius:6px;max-width:340px}
+button{font:inherit;padding:6px 14px}
+</style>
+</head>
+<body>
+<div id="ui"><div id="msg">Desktop: click and drag to look, WASD to move, Space to jump, click the buttons. VR: push off surfaces with your hands.</div><button id="vr">Enter VR</button></div>
+<script src="https://cloudflare.com"></script>
+<script>
+const T=THREE,V=(x=0,y=0,z=0)=>new T.Vector3(x,y,z),$=i=>document.getElementById(i);
+const R=new T.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.shadowMap.enabled=false;R.xr.setFramebufferScaleFactor(.8);R.shadowMap.type=T.PCFSoftShadowMap;R.physicallyCorrectLights=false;R.setPixelRatio(Math.min(devicePixelRatio,1.5));R.outputEncoding=T.sRGBEncoding;R.toneMapping=T.ACESFilmicToneMapping;R.xr.enabled=true;document.body.prepend(R.domElement);
+const S=new T.Scene();S.background=new T.Color(0x0c1420);S.fog=new T.Fog(0x0c1420,25,75);
+const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,80),rig=new T.Group();rig.add(cam);S.add(rig);
+onresize=()=>{cam.aspect=innerWidth/innerHeight;cam.updateProjectionMatrix();R.setSize(innerWidth,innerHeight)};
+S.add(new T.HemisphereLight(0xbfd4ff,0x3a2410,.55));
+function lamp(x,y,z,c,i){const l=new T.PointLight(c,i,18,2);l.position.set(x,y,z);l.castShadow=true;l.shadow.bias=-.004;S.add(l)}
+lamp(0,3,0,0xffb566,1.3);lamp(-3,2,-3,0xff8030,.8);const mapLamp=new T.PointLight(0xffe2b8,1.6,70,1.2);mapLamp.position.set(30,3,0);S.add(mapLamp);
+function tex(base,fn,rx=1,ry=1){const c=document.createElement('canvas');c.width=c.height=512;const g=c.getContext('2d');g.scale(2,2);g.fillStyle=base;g.fillRect(0,0,256,256);fn(g);const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rx,ry);t.encoding=T.sRGBEncoding;t.anisotropy=8;return t}
+const grain=g=>{for(let i=0;i<900;i++){g.fillStyle=`rgba(40,18,5,${Math.random()*.35})`;g.fillRect(Math.random()*256,Math.random()*256,20+Math.random()*50,1)}for(let i=0;i<7;i++){const x=Math.random()*256,y=Math.random()*256;for(let r=9;r>1;r-=2){g.strokeStyle='rgba(30,12,3,.5)';g.beginPath();g.ellipse(x,y,r*2,r,0,0,7);g.stroke()}}for(let y=0;y<256;y+=42){g.fillStyle='#2a1608';g.fillRect(0,y,256,4)}};
+const speck=g=>{for(let i=0;i<4000;i++){g.fillStyle=`rgba(${Math.random()<.5?0:255},0,0,.12)`;g.fillRect(Math.random()*256,Math.random()*256,2,5)}};
+let au,noise;function wake(){if(au)return au.resume();au=new (window.AudioContext||window.webkitAudioContext)();noise=au.createBuffer(1,au.sampleRate/2,au.sampleRate);const d=noise.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}
+function sfx(freq,dur,vol){if(!au)return;const n=au.createBufferSource(),f=au.createBiquadFilter(),g=au.createGain(),t=au.currentTime;n.buffer=noise;f.frequency.value=freq;g.gain.setValueAtTime(vol,t);g.gain.exponentialRampToValueAtTime(.001,t+dur);n.connect(f);f.connect(g);g.connect(au.destination);n.start(t);n.stop(t+dur)}
+addEventListener('pointerdown',()=>wake());addEventListener('keydown',()=>wake());
+const M=(o)=>new T.MeshStandardMaterial(Object.assign({roughness:.85},o,o.map?{bumpMap:o.map,bumpScale:.035}:{}));
+const wood=M({map:tex('#8a5a2e',grain,3,2)}),dark=M({map:tex('#55341a',grain)}),stone=M({map:tex('#67625c',speck,6,6)});
+const solids=[];
+function box(x,y,z,w,h,d,m,solid=true){const o=new T.Mesh(new T.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;S.add(o);if(solid)solids.push(new T.Box3().setFromObject(o));return o}
+function mesh(g,m,p,x,y,z){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=true;p.add(o);return o}
+// cabin
+box(0,-.25,0,10,.5,10,M({map:tex('#6e4524',g=>{grain(g);for(let x=0;x<256;x+=32){g.fillStyle='#231206';g.fillRect(x,0,2,256);g.fillRect(x,Math.random()*256,32,2)}},3,3),roughness:.55}));box(0,4.25,0,10,.5,10,dark);
+for(const s of[-1,1]){box(s*5.25,2,0,.5,4,10,wood);box(0,2,s*5.25,11,4,.5,wood);
+ for(let y=.2;y<4;y+=.4){const l=mesh(new T.CylinderGeometry(.14,.14,10,10),dark,S,s*4.98,y,0);l.rotation.x=Math.PI/2}}
+for(const z of[-3,0,3])box(0,3.7,z,10,.25,.3,dark);
+box(-3.5,1.5,2.5,3,.2,5,wood);box(-1.6,.5,3.5,.8,1,1,dark);
+box(3,.75,2,2,.15,1.2,wood);for(const x of[2.2,3.8])for(const z of[1.6,2.4])box(x,.35,z,.12,.7,.12,dark);
+box(-3.8,.8,-4.6,2,1.6,.8,stone);box(-3.8,.6,-4.18,1.1,.9,.05,M({color:0x050302}),false);
+box(1.5,2.3,-4.95,1.6,1.2,.06,M({color:0x223a66,emissive:0x101c38}),false);
+// monkeys
+const furTex=tex('#ddd',speck,2,2);
+const fur=M({map:furTex,color:0x222222,roughness:1}),skin=M({color:0x2b2320,roughness:.6}),black=M({color:0x080808,roughness:.2});
+const hairGeo=new T.ConeGeometry(.0045,.055,3);hairGeo.translate(0,.027,0);
+function ball(p,m,x,y,z,sx,sy=sx,sz=sx){const o=mesh(new T.SphereGeometry(1,14,10),m,p,x,y,z);o.scale.set(sx,sy,sz);return o}
+function hairs(p,m,x,y,z,sx,sy,sz){const n=Math.min(350,Math.round((sx*sy+sy*sz+sx*sz)*1600)),h=new T.InstancedMesh(hairGeo,m.userData.h||(m.userData.h=new T.MeshStandardMaterial({color:m.color,roughness:1})),n),d=new T.Object3D();
+ for(let i=0;i<n;i++){const u=Math.random()*2-1,a=Math.random()*6.283,q=Math.sqrt(1-u*u),v=V(q*Math.cos(a),u,q*Math.sin(a));
+  if(y>.9&&y<1.2&&v.z>.45&&v.y<.6){d.scale.setScalar(0)}else d.scale.setScalar(.6+Math.random()*.8);
+  d.position.set(x+v.x*sx,y+v.y*sy,z+v.z*sz);const dir=V(v.x/sx,v.y/sy,v.z/sz).normalize().add(V(0,-1.1,0)).normalize();d.quaternion.setFromUnitVectors(V(0,1,0),dir);d.updateMatrix();h.setMatrixAt(i,d.matrix)}
+ p.add(h)}
+function part(p,m,...a){ball(p,m,...a);hairs(p,m,...a)}
+function limb(p,m,a,b,r){const d=b.clone().sub(a),o=mesh(new T.CylinderGeometry(r*.7,r,d.length(),12),m,p,0,0,0);o.position.copy(a).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(V(0,1,0),d.clone().normalize());
+ for(let i=0;i<=3;i++){const c=a.clone().addScaledVector(d,i/3),k=r*(1-i*.08);part(p,m,c.x,c.y,c.z,k,k,k)}}
+function hand(p,x,y,z){ball(p,skin,x,y,z,.065,.035,.07);for(let i=0;i<4;i++)limb2(p,V(x-.045+i*.03,y,z+.05),V(x-.055+i*.037,y-.02,z+.14));limb2(p,V(x+.05,y,z),V(x+.11,y-.02,z+.05))}
+function limb2(p,a,b){const d=b.clone().sub(a),o=mesh(new T.CylinderGeometry(.011,.015,d.length(),8),skin,p,0,0,0);o.position.copy(a).addScaledVector(d,.5);o.quaternion.setFromUnitVectors(V(0,1,0),d.clone().normalize());ball(p,skin,b.x,b.y,b.z,.012)}
+const gs=(n,x,y,wx,wy)=>n.z>0?Math.exp(-(((n.x-x)/wx)**2+((n.y-y)/wy)**2)):0;
+function shape(n){let r=1.04;
+ r+=.2*gs(n,0,.3,.55,.11)+.3*gs(n,0,-.4,.42,.27)+.13*gs(n,0,-.14,.2,.14);
+ for(const s of[-1,1]){r-=.13*gs(n,s*.27,.12,.15,.1);r+=.09*gs(n,s*.12,-.17,.08,.07)-.13*gs(n,s*.09,-.2,.045,.035);r+=.06*gs(n,s*.5,-.05,.2,.15)}
+ r-=.11*gs(n,0,-.48,.34,.025);r+=.045*gs(n,0,-.56,.3,.05);
+ r+=.012*Math.sin(n.y*55+Math.sin(n.x*9)*2)*(gs(n,0,.02,.3,.12)+gs(n,0,.44,.4,.08));return r}
+const faceGeo=(()=>{const g=new T.SphereGeometry(1,56,40),p=g.attributes.position,col=[];
+ for(let i=0;i<p.count;i++){const n=V().fromBufferAttribute(p,i).normalize(),r=shape(n),v=n.clone().multiplyScalar(r);p.setXYZ(i,v.x*.18,v.y*.19,v.z*.17);
+  let k=.8+Math.random()*.25+.5*gs(n,0,.32,.4,.08)+.35*gs(n,0,-.15,.16,.12);k*=1-.75*(gs(n,-.09,-.2,.045,.035)+gs(n,.09,-.2,.045,.035))-.7*gs(n,0,-.48,.34,.025);
+  if(n.z<.35||n.y>.55)k*=.55;col.push(k,k*.95,k*.92)}
+ g.setAttribute('color',new T.Float32BufferAttribute(col,3));g.computeVertexNormals();return g})();
+const faceMat=M({color:0x3a302c,vertexColors:true,roughness:.55,bumpMap:tex('#888',speck,4,4),bumpScale:.006});
+function head(g){mesh(faceGeo,faceMat,g,0,1.06,0).receiveShadow=true;
+ for(const s of[-1,1]){const n=V(s*.27,.11,.957).normalize(),r=shape(n)-.02,x=n.x*r*.18,y=1.06+n.y*r*.19,z=n.z*r*.17;
+  ball(g,iris,x,y,z,.019,.014,.012);ball(g,black,x,y,z+.009,.008);ball(g,glint,x-.005,y+.005,z+.017,.0025);
+  const lid=mesh(new T.TorusGeometry(.021,.006,8,20,Math.PI),faceMat.userData.lid,g,x,y,z+.004);lid.scale.y=.75}}
+faceMat.userData.lid=M({color:0x1c1614,roughness:.6});
+const glint=new T.MeshBasicMaterial({color:0xffffff});
+function monkey(f){const g=new T.Group();
+ part(g,f,0,.68,.01,.25,.23,.2);part(g,f,0,.43,-.02,.19,.2,.16);ball(g,skin,0,.6,.12,.13,.19,.09);
+ part(g,f,0,1.06,0,.18,.19,.17);part(g,f,0,1.21,-.03,.085,.09,.11);head(g);
+ for(const s of[-1,1]){ball(g,skin,s*.19,1.08,0,.04,.06,.025);
+  const sh=V(s*.22,.77,0),el=V(s*.37,.5,-.02),wr=V(s*.36,.21,.07);limb(g,f,sh,el,.08);limb(g,f,el,wr,.06);hand(g,wr.x,.16,.09);
+  const hip=V(s*.12,.4,-.02),kn=V(s*.23,.27,.17),an=V(s*.17,.07,0);limb(g,f,hip,kn,.095);limb(g,f,kn,an,.06);ball(g,skin,s*.17,.035,.07,.065,.035,.12)}
+ const curve=new T.CatmullRomCurve3([V(0,.38,-.15),V(0,.2,-.38),V(.12,.22,-.58),V(.2,.48,-.62),V(.12,.6,-.52)]);mesh(new T.TubeGeometry(curve,40,.028,10),f,g,0,0,0);
+ S.add(g);return g}
+const white=M({color:0xd8cfc0,roughness:.3}),iris=M({color:0x5a3308,roughness:.15});
+const model=monkey(fur);model.position.set(-.2,0,-3.6);
+function label(w,h,x,y,z){const c=document.createElement('canvas');c.width=512;c.height=512*h/w;const t=new T.CanvasTexture(c);
+ const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:t}));m.position.set(x,y,z);S.add(m);
+ m.write=(s,col='#7dff9a',bg='#06140b')=>{const g=c.getContext('2d');g.fillStyle=bg;g.fillRect(0,0,c.width,c.height);g.fillStyle=col;g.textAlign='center';g.textBaseline='middle';g.font=`bold ${Math.min(c.height*.6,70)}px monospace`;g.fillText(s,256,c.height/2,490);t.needsUpdate=true};return m}
+// details
